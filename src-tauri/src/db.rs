@@ -39,3 +39,28 @@ pub fn conectar() -> Result<Connection> {
 
     Ok(conn)
 }
+
+pub fn buscar_todos(conn: &Connection) -> std::result::Result<Vec<Atestado>, String> {
+    let mut stmt = conn
+        .prepare("SELECT id, aluno, turma, data_inicio, data_fim, tipo, observacao, lancado FROM atestados ORDER BY id DESC")
+        .map_err(|e| e.to_string())?;
+
+    let atestados = stmt
+        .query_map([], |row| {
+            Ok(Atestado {
+                id: row.get(0)?,
+                aluno: row.get(1)?,
+                turma: row.get(2)?,
+                data_inicio: row.get(3)?,
+                data_fim: row.get(4)?,
+                tipo: row.get(5)?,
+                observacao: row.get(6)?,
+                lancado: row.get(7)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+
+    Ok(atestados)
+}

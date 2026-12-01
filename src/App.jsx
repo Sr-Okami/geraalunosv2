@@ -7,6 +7,8 @@ import {
   editarAtestado,
   excluirAtestado,
   alternarLancado,
+  selecionarEImportarPlanilha,
+  exportarParaXlsx,
 } from "./data/atestadosApi";
 import TabelaAtestados from "./components/TabelaAtestados";
 import FiltroBar from "./components/FiltroBar";
@@ -36,6 +38,14 @@ function App() {
       }
     } catch (erro) {
       alert(`Erro ao importar: ${erro}`);
+    }
+  }
+  async function handleExportar() {
+    try {
+      const caminho = await exportarParaXlsx();
+      if (caminho) alert(`Planilha exportada em:\n${caminho}`);
+    } catch (erro) {
+      alert(`Erro ao exportar: ${erro}`);
     }
   }
 
@@ -150,11 +160,6 @@ function App() {
   function handleCancelar() {
     setAtestadoEditando(undefined);
   }
-  function handleToggleLancado(id) {
-    setAtestados((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, lancado: !a.lancado } : a))
-    );
-  }
 
   return (
     <main className="flex h-screen flex-col overflow-hidden bg-slate-100 p-4 sm:p-6 lg:p-8">
@@ -173,6 +178,12 @@ function App() {
             className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
           >
             + Novo atestado
+          </button>
+          <button
+            onClick={handleExportar}
+            className="mr-3 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Exportar .xlsx
           </button>
           <button
             onClick={handleImportar}

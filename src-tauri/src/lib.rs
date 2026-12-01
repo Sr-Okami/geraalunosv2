@@ -1,5 +1,8 @@
+mod backup;
 mod db;
+mod exportar;
 mod importar;
+mod logger;
 mod paths;
 
 use db::Atestado;
@@ -59,7 +62,15 @@ fn criar_atestado(
     )
     .map_err(|e| e.to_string())?;
 
-    Ok(conn.last_insert_rowid())
+    let id = conn.last_insert_rowid();
+    logger::registrar(
+        "CRIAR",
+        &format!(
+            "id={} | {} ({}) | {} | {} a {}",
+            id, aluno, turma, tipo, data_inicio, data_fim
+        ),
+    );
+    Ok(id)
 }
 
 #[tauri::command]
@@ -91,6 +102,13 @@ fn editar_atestado(
     )
     .map_err(|e| e.to_string())?;
 
+    logger::registrar(
+        "EDITAR",
+        &format!(
+            "id={} | {} ({}) | {} | {} a {}",
+            id, aluno, turma, tipo, data_inicio, data_fim
+        ),
+    );
     Ok(())
 }
 
@@ -98,9 +116,17 @@ fn editar_atestado(
 fn excluir_atestado(state: State<AppState>, id: i64) -> Result<(), String> {
     let conn = state.conn.lock().map_err(|e| e.to_string())?;
 
+    // Lê o nome antes de apagar, pra o log dizer de quem era o atestado
+    let aluno: String = conn
+        .query_row("SELECT aluno FROM atestados WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .unwrap_or_default();
+
     conn.execute("DELETE FROM atestados WHERE id = ?1", [id])
         .map_err(|e| e.to_string())?;
 
+    logger::registrar("EXCLUIR", &format!("id={} | {}", id, aluno));
     Ok(())
 }
 
@@ -117,6 +143,17 @@ fn alternar_lancado(state: State<AppState>, id: i64) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
+fn exportar_atestados(state: State<AppState>, caminho: String) -> Result<(), String> {
+    let conn = state.conn.lock().map_err(|e| e.to_string())?;
+    let atestados = db::buscar_todos(&conn)?;
+    exportar::exportar(&atestados, &caminho)?;
+    logger::registrar(
+        "EXPORTAR",
+        &format!("{} atestado(s) -> {}", atestados.len(), caminho),
+    );
+    Ok(())
+}
+#[tauri::command]
 fn importar_planilha(caminho: String) -> Result<Vec<importar::AlunoImportado>, String> {
     importar::importar_e_copiar(&caminho)
 }
@@ -129,6 +166,12 @@ fn listar_alunos_importados() -> Result<Vec<importar::AlunoImportado>, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let conn = db::conectar().expect("Falha ao conectar no banco de dados");
+
+    let conn = db::conectar().expect("Falha ao conectar no banco de dados");
+
+    if let Err(e) = backup::fazer_backup_do_dia(&conn) {
+        logger::registrar("ERRO_BACKUP", &e);
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -143,7 +186,8 @@ pub fn run() {
             excluir_atestado,
             alternar_lancado,
             importar_planilha,
-            listar_alunos_importados
+            listar_alunos_importados,
+            exportar_atestados
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

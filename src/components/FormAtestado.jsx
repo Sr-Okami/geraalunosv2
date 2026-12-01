@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import CampoData from "./CampoData";
 import { TIPOS_DOCUMENTO, ROMANOS_TURMA, LETRAS_TURMA } from "../data/mockAtestados";
+import { listarAlunosImportados } from "../data/atestadosApi";
 
 const CAMPOS_VAZIOS = {
   aluno: "",
@@ -11,17 +12,67 @@ const CAMPOS_VAZIOS = {
   observacao: "",
 };
 
+// Remove acentos e põe em minúsculas, pra busca não depender disso
+function normalizar(texto) {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+const ARABICO_PARA_ROMANO = { 2: "II", 3: "III", 4: "IV", 5: "V" };
+
+// Converte a turma vinda da planilha pro padrão "II - A".
+// Aceita "Infantil 2 - A", "2 - A", "II - A", "Infantil II - A".
+// Retorna "" se não bater com nenhum padrão.
+function converterTurma(turmaPlanilha) {
+  const match = turmaPlanilha
+    .trim()
+    .match(/^(?:Infantil\s*)?(II|III|IV|V|2|3|4|5)\s*-\s*([A-F])$/i);
+  if (!match) return "";
+
+  const numero = match[1].toUpperCase();
+  const romano = ARABICO_PARA_ROMANO[numero] ?? numero;
+  return `${romano} - ${match[2].toUpperCase()}`;
+}
+
 export default function FormAtestado({ atestadoEditando, onSalvar, onCancelar }) {
   const [campos, setCampos] = useState(CAMPOS_VAZIOS);
   const [erro, setErro] = useState("");
+  const [alunosImportados, setAlunosImportados] = useState([]);
+  const [sugestoesAbertas, setSugestoesAbertas] = useState(false);
 
   useEffect(() => {
     setCampos(atestadoEditando ?? CAMPOS_VAZIOS);
     setErro("");
   }, [atestadoEditando]);
 
+  useEffect(() => {
+    listarAlunosImportados()
+      .then(setAlunosImportados)
+      .catch((e) => console.error("Erro ao carregar alunos importados:", e));
+  }, []);
+
   function atualizar(campo, valor) {
     setCampos((prev) => ({ ...prev, [campo]: valor }));
+  }
+
+  const termo = normalizar(campos.aluno.trim());
+  const sugestoes =
+    termo.length >= 2
+      ? alunosImportados
+          .filter((a) => normalizar(a.aluno).includes(termo))
+          .slice(0, 8)
+      : [];
+
+  function escolherSugestao(sugestao) {
+    const turmaConvertida = converterTurma(sugestao.turma);
+    setCampos((prev) => ({
+      ...prev,
+      aluno: sugestao.aluno,
+      turma: turmaConvertida || prev.turma,
+    }));
+    setSugestoesAbertas(false);
   }
 
   function handleSubmit(e) {
@@ -58,17 +109,44 @@ export default function FormAtestado({ atestadoEditando, onSalvar, onCancelar })
         </h2>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
+          <div className="relative">
             <label className="mb-1 block text-sm font-medium text-slate-700">
               Aluno
             </label>
             <input
               type="text"
               value={campos.aluno}
-              onChange={(e) => atualizar("aluno", e.target.value)}
+              onChange={(e) => {
+                atualizar("aluno", e.target.value);
+                setSugestoesAbertas(true);
+              }}
+              onFocus={() => setSugestoesAbertas(true)}
+              onBlur={() => setSugestoesAbertas(false)}
+              autoComplete="off"
               className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
               placeholder="Nome completo"
             />
+
+            {sugestoesAbertas && sugestoes.length > 0 && (
+              <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-auto rounded-md border border-slate-200 bg-white shadow-lg">
+                {sugestoes.map((s, i) => (
+                  <li key={`${s.aluno}-${s.turma}-${i}`}>
+                    <button
+                      type="button"
+                      // onMouseDown (e não onClick) pra disparar antes do onBlur do input fechar a lista
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        escolherSugestao(s);
+                      }}
+                      className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-teal-50"
+                    >
+                      <span className="text-slate-800">{s.aluno}</span>
+                      <span className="ml-3 text-xs text-slate-400">{s.turma}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-4">

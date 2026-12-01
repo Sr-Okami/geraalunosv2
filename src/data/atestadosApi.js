@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
 export async function selecionarEImportarPlanilha() {
   const caminho = await open({
@@ -62,4 +62,16 @@ export async function excluirAtestado(id) {
 
 export async function alternarLancado(id) {
   return invoke("alternar_lancado", { id });
+}
+
+export async function exportarParaXlsx() {
+  // "sv-SE" devolve a data local no formato AAAA-MM-DD
+  const hoje = new Date().toLocaleDateString("sv-SE");
+  const caminho = await save({
+    defaultPath: `atestados_${hoje}.xlsx`,
+    filters: [{ name: "Excel", extensions: ["xlsx"] }],
+  });
+  if (!caminho) return null; // usuário cancelou
+  await invoke("exportar_atestados", { caminho });
+  return caminho;
 }

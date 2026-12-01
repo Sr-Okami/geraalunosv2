@@ -1,7 +1,10 @@
-use crate::paths;
 use calamine::{open_workbook, Reader, Xlsx};
 use serde::Serialize;
 use std::fs;
+use std::fs::File;
+use std::io::BufReader;
+
+use crate::paths;
 
 #[derive(Serialize, Clone)]
 pub struct AlunoImportado {
@@ -11,15 +14,24 @@ pub struct AlunoImportado {
 
 fn extrair_turma_do_nome(nome_arquivo: &str) -> String {
     let sem_extensao = nome_arquivo.trim_end_matches(".xlsx");
-    let sem_prefixo = sem_extensao
-        .split("TURMA_-_")
+    // aceita tanto espaços quanto underscores no nome do arquivo
+    let normalizado = sem_extensao.replace('_', " ");
+
+    let sem_prefixo = normalizado
+        .split("TURMA - ")
         .nth(1)
-        .unwrap_or(sem_extensao);
-    let sem_sufixo = sem_prefixo
-        .trim_end_matches("_-_Manhã")
-        .trim_end_matches("_-_Tarde")
-        .trim_end_matches("_-_Noite");
-    sem_sufixo.replace('_', " ").trim().to_string()
+        .unwrap_or(normalizado.as_str());
+
+    let mut turma = sem_prefixo.trim().to_string();
+
+    for turno in [" - Manhã", " - Tarde", " - Noite"] {
+        if let Some(sem_turno) = turma.strip_suffix(turno).map(|s| s.trim().to_string()) {
+            turma = sem_turno;
+            break;
+        }
+    }
+
+    turma
 }
 
 fn parsear_arquivo(caminho: &std::path::Path) -> Result<Vec<AlunoImportado>, String> {
@@ -30,7 +42,9 @@ fn parsear_arquivo(caminho: &std::path::Path) -> Result<Vec<AlunoImportado>, Str
 
     let turma = extrair_turma_do_nome(nome_arquivo);
 
-    let mut workbook: Xlsx<_> = open_workbook(caminho).map_err(|e| e.to_string())?;
+    let mut workbook: Xlsx<BufReader<File>> =
+        open_workbook(caminho).map_err(|e: calamine::XlsxError| e.to_string())?;
+
     let range = workbook
         .worksheet_range_at(0)
         .ok_or("Planilha vazia")?
