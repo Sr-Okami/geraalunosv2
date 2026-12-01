@@ -1,0 +1,30 @@
+name: Build Windows
+
+on:
+  workflow_dispatch: # permite rodar manualmente pelo botão "Run workflow"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm install
+
+      # --no-bundle gera só o .exe, sem instalador (é o que queremos pro pendrive)
+      - run: npm run tauri build -- --no-bundle
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geraalunos2-windows
+          path: src-tauri/target/release/geraalunos2.exe
